@@ -141,6 +141,7 @@ function preparar(tipo) {
       return { e, sol: new Set(caps.map(m => m.a)), caps, foco: -1 };
     }
     const colg = colgadas(e.t);
+    if (!colg.length && n < 39) continue; // siempre hay al menos una para encontrar
     return { e, sol: new Set(colg.map(c => c.i)), colg, foco: -1 };
   }
 }
@@ -168,6 +169,7 @@ function siguientePosicion() {
 function tocarEnRafaga(i) {
   if (raf.fase !== 'buscar' || !tocable(i) || raf.marcadas.has(i) || raf.malas.has(i)) return;
   if (raf.sol.has(i)) raf.marcadas.add(i); else raf.malas.add(i);
+  if (raf.marcadas.size === raf.sol.size) return listo(); // las encontró todas: cierra sola
   dibujar();
 }
 function listo() {
@@ -651,15 +653,15 @@ function dibujar() {
     const ej = raf.fase === 'ejemplo', tp = u * 0.62;
     titulo(ej ? 'EJEMPLO · ' + PREGUNTA[raf.tipo] : PREGUNTA[raf.tipo]);
     let y = yT + tt * 0.75;
-    y = parrafo('Sos las blancas, las de abajo. ' + AYUDA[raf.tipo] + (ej ? '' : ' Cuando no quede ninguna, LISTO.'), P.x, y, P.w, tp, raf.fase === 'buscar' ? C.tinta : C.apagado);
+    y = parrafo('Sos las blancas, las de abajo. ' + AYUDA[raf.tipo] + (ej ? '' : raf.sol.size === 1 ? ' Hay una sola.' : ' Hay ' + raf.sol.size + '.'), P.x, y, P.w, tp, raf.fase === 'buscar' ? C.tinta : C.apagado);
     if (raf.fase !== 'buscar') y = parrafo((ej ? 'Así se ve la respuesta. ' : '') + LEYENDA[raf.tipo], P.x, y + tp * 0.5, P.w, tp, C.tinta);
     if (ej) boton(P.x, yB, P.w, hb, 'EMPEZAR', true, listo);
     else {
       const seg = raf.fase === 'buscar' ? (performance.now() - raf.t0) / 1000 : raf.seg;
       const s = raf.res.reduce((a2, r) => ({ ac: a2.ac + r.aciertos, mal: a2.mal + r.faltan + r.malas }), { ac: 0, mal: 0 });
-      filas(P, y + u * 0.5, yFin, [[raf.k + '/' + POR_RAFAGA, '', C.tinta], [seg.toFixed(0), 'SEGUNDOS', C.apagado], [s.ac, 'BIEN', C.ok], [s.mal, 'MAL', C.peligro]]);
+      filas(P, y + u * 0.5, yFin, [[raf.marcadas.size + '/' + raf.sol.size, 'ENCONTRADAS', C.hielo], [raf.k + '/' + POR_RAFAGA, 'POSICIÓN', C.tinta], [seg.toFixed(0), 'SEGUNDOS', C.apagado], [s.ac, 'BIEN', C.ok], [s.mal, 'MAL', C.peligro]]);
       boton(P.x, yB, hb, hb, '?', false, verEjemplo);
-      boton(P.x + hb + gs, yB, P.w - hb - gs, hb, raf.fase === 'buscar' ? 'LISTO' : 'SIGUE', true, listo);
+      boton(P.x + hb + gs, yB, P.w - hb - gs, hb, raf.fase === 'buscar' ? 'NO LAS VEO' : 'SIGUE', raf.fase !== 'buscar', listo);
     }
   }
   if (ancho) texto('hecho por Kvothesson', P.x, H - u * 0.9, u * 0.5, '#4a7084', MONO, 400);
