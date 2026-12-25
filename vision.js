@@ -12,6 +12,18 @@ const SANS = '"Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
 const MONO = 'Consolas, "Cascadia Mono", "Roboto Mono", monospace';
 const CAPAS = ['MOVILIDAD', 'CONTROL', 'COLGADAS', 'JAQUES Y CAPTURAS', 'AMENAZA', 'RAYOS X', 'ESTRUCTURA'];
 const PREGUNTA = { 1: '¿A DÓNDE VA?', 2: '¿QUIÉN LA MIRA?', 3: 'TOCÁ LO COLGADO', 4: '¿QUÉ PODÉS COMER?' };
+const AYUDA = {
+  1: 'Tocá todas las casillas a las que puede ir la pieza marcada en celeste.',
+  2: 'Tocá todas las piezas, tuyas y del rival, que atacan o defienden la casilla marcada en celeste.',
+  3: 'Tocá cada pieza que el otro bando puede comer ganando material. Valen las tuyas y las del rival.',
+  4: 'Tocá las piezas negras que podés comer con tus blancas.',
+};
+const LEYENDA = {
+  1: 'Verde: casillas a las que llega.',
+  2: 'Las flechas salen de cada pieza que mira esa casilla: celeste las tuyas, ámbar las del rival.',
+  3: 'Rojo: pieza tuya que te pueden comer. Verde: pieza del rival que podés comer. El número es cuánto material se gana.',
+  4: 'Cada flecha es una captura que podés hacer.',
+};
 const POR_RAFAGA = 10, K_REGISTRO = 'vision.registro', K_PARTIDA = 'vision.partida';
 
 const q = new URLSearchParams(location.search);
@@ -139,7 +151,15 @@ function tocable(i) {
   if (raf.tipo === 4) return !!p && !p.blanca && p.tipo !== 'k';
   return !!p && p.tipo !== 'k';
 }
-function nuevaRafaga() { raf = { tipo: tipoRafaga, k: 0, res: [] }; rafFin = null; siguientePosicion(); }
+// La primera vez de cada tipo arranca con un ejemplo resuelto; después se puede volver a ver con el botón "?".
+function nuevaRafaga() { raf = { tipo: tipoRafaga, k: 0, res: [] }; rafFin = null; if (!deTipo(tipoRafaga).length) verEjemplo(); else siguientePosicion(); }
+function verEjemplo() {
+  let pr = preparar(raf.tipo);
+  for (let n = 0; n < 30 && !pr.sol.size; n++) pr = preparar(raf.tipo);
+  if (raf.fase === 'buscar') raf.k--; // la posición que estaba en juego se descarta sin contarla
+  Object.assign(raf, pr, { marcadas: new Set(), malas: new Set(), fase: 'ejemplo' });
+  dibujar();
+}
 function siguientePosicion() {
   Object.assign(raf, preparar(raf.tipo), { marcadas: new Set(), malas: new Set(), fase: 'buscar', t0: performance.now(), seg: 0 });
   raf.k++;
@@ -151,6 +171,7 @@ function tocarEnRafaga(i) {
   dibujar();
 }
 function listo() {
+  if (raf.fase === 'ejemplo') return siguientePosicion();
   if (raf.fase === 'ver') return seguir();
   raf.seg = (performance.now() - raf.t0) / 1000;
   let aciertos = raf.marcadas.size;
@@ -487,6 +508,20 @@ function filas(P, y, yFin, lista) {
   });
 }
 
+// Texto corrido partido en renglones que entran en el ancho. Devuelve dónde termina.
+function parrafo(s, px, y, w, tam, color) {
+  tam = Math.max(14, tam);
+  x.font = `600 ${Math.round(tam)}px ${SANS}`;
+  const lineas = []; let linea = '';
+  for (const pal of s.split(' ')) {
+    const prueba = linea ? linea + ' ' + pal : pal;
+    if (x.measureText(prueba).width > w && linea) { lineas.push(linea); linea = pal; } else linea = prueba;
+  }
+  if (linea) lineas.push(linea);
+  lineas.forEach((l, k) => texto(l, px, y + tam * 0.6 + k * tam * 1.3, tam, color, SANS, 600));
+  return y + lineas.length * tam * 1.3;
+}
+
 function dibujar() {
   if (!W) return;
   x.fillStyle = C.fondo; x.fillRect(0, 0, W, H);
@@ -527,20 +562,20 @@ function dibujar() {
       if (raf.foco >= 0) casilla(raf.foco, 'rgba(92,225,255,.25)', C.hielo);
       for (const i of raf.marcadas) casilla(i, 'rgba(47,191,113,.26)', C.ok);
       for (const i of raf.malas) casilla(i, 'rgba(255,90,110,.2)');
-      if (raf.fase === 'ver') {
-        const faltan = [...raf.sol].filter(i => !raf.marcadas.has(i));
+      if (raf.fase === 'ver' || raf.fase === 'ejemplo') {
+        const faltan = [...raf.sol].filter(i => !raf.marcadas.has(i)), ej = raf.fase === 'ejemplo';
         if (raf.tipo === 3) hechas.push(capaColgadas(raf.colg.filter(c => !raf.marcadas.has(c.i))));
-        else for (const i of faltan) casilla(i, 'rgba(255,90,110,.28)', C.peligro);
+        else for (const i of faltan) casilla(i, ej ? 'rgba(47,191,113,.26)' : 'rgba(255,90,110,.28)', ej ? C.ok : C.peligro);
       }
     }
     for (let i = 0; i < 64; i++) if (e.t[i]) pieza(e.t, i);
     for (const h of hechas) h.encima();
     if (enRafaga) {
-      if (raf.fase === 'ver') {
-        const g = Math.max(3, cel * 0.05);
+      if (raf.fase === 'ver' || raf.fase === 'ejemplo') {
+        const g = Math.max(3, cel * 0.05), ej = raf.fase === 'ejemplo';
         if (raf.tipo === 2) for (const a of raf.sol) flecha(a, raf.foco, e.t[a].blanca ? C.hielo : C.ambar, g);
         if (raf.tipo === 4) for (const m of raf.caps) flecha(m.de, m.a, C.hielo, g);
-        if (raf.tipo === 1) for (const i of raf.sol) if (!raf.marcadas.has(i) && !e.t[i]) { const [cx, cy] = centro(i); x.fillStyle = C.peligro; x.beginPath(); x.arc(cx, cy, cel * 0.13, 0, 7); x.fill(); }
+        if (raf.tipo === 1) for (const i of raf.sol) if (!raf.marcadas.has(i) && !e.t[i]) { const [cx, cy] = centro(i); x.fillStyle = ej ? C.ok : C.peligro; x.beginPath(); x.arc(cx, cy, cel * 0.13, 0, 7); x.fill(); }
       }
       for (const i of raf.marcadas) { const [cx, cy] = centro(i); tilde(cx + cel * 0.3, cy - cel * 0.3, cel * 0.11, C.ok, cel * 0.06); }
       for (const i of raf.malas) { const [cx, cy] = centro(i); cruz(cx + cel * 0.32, cy - cel * 0.32, cel * 0.09, C.peligro, cel * 0.06); }
@@ -613,11 +648,19 @@ function dibujar() {
     grande(rafFin.seg + ' s', 'POR POSICIÓN', yF + pasoG * 1.5, C.tinta, a && a.seg + ' s', a && rafFin.seg <= a.seg);
     boton(P.x, yB, P.w, hb, 'OTRA', true, nuevaRafaga);
   } else {
-    titulo(PREGUNTA[raf.tipo]);
-    const seg = raf.fase === 'buscar' ? (performance.now() - raf.t0) / 1000 : raf.seg;
-    const s = raf.res.reduce((a2, r) => ({ ac: a2.ac + r.aciertos, mal: a2.mal + r.faltan + r.malas }), { ac: 0, mal: 0 });
-    filas(P, yF, yFin, [[raf.k + '/' + POR_RAFAGA, '', C.tinta], [seg.toFixed(0), 'SEGUNDOS', C.apagado], [s.ac, 'BIEN', C.ok], [s.mal, 'MAL', C.peligro]]);
-    boton(P.x, yB, P.w, hb, raf.fase === 'buscar' ? 'LISTO' : 'SIGUE', true, listo);
+    const ej = raf.fase === 'ejemplo', tp = u * 0.62;
+    titulo(ej ? 'EJEMPLO · ' + PREGUNTA[raf.tipo] : PREGUNTA[raf.tipo]);
+    let y = yT + tt * 0.75;
+    y = parrafo('Sos las blancas, las de abajo. ' + AYUDA[raf.tipo] + (ej ? '' : ' Cuando no quede ninguna, LISTO.'), P.x, y, P.w, tp, raf.fase === 'buscar' ? C.tinta : C.apagado);
+    if (raf.fase !== 'buscar') y = parrafo((ej ? 'Así se ve la respuesta. ' : '') + LEYENDA[raf.tipo], P.x, y + tp * 0.5, P.w, tp, C.tinta);
+    if (ej) boton(P.x, yB, P.w, hb, 'EMPEZAR', true, listo);
+    else {
+      const seg = raf.fase === 'buscar' ? (performance.now() - raf.t0) / 1000 : raf.seg;
+      const s = raf.res.reduce((a2, r) => ({ ac: a2.ac + r.aciertos, mal: a2.mal + r.faltan + r.malas }), { ac: 0, mal: 0 });
+      filas(P, y + u * 0.5, yFin, [[raf.k + '/' + POR_RAFAGA, '', C.tinta], [seg.toFixed(0), 'SEGUNDOS', C.apagado], [s.ac, 'BIEN', C.ok], [s.mal, 'MAL', C.peligro]]);
+      boton(P.x, yB, hb, hb, '?', false, verEjemplo);
+      boton(P.x + hb + gs, yB, P.w - hb - gs, hb, raf.fase === 'buscar' ? 'LISTO' : 'SIGUE', true, listo);
+    }
   }
   if (ancho) texto('hecho por Kvothesson', P.x, H - u * 0.9, u * 0.5, '#4a7084', MONO, 400);
 }
@@ -647,7 +690,7 @@ addEventListener('resize', medir);
 setInterval(() => { if (modo === 'rafaga' && raf && !rafFin && raf.fase === 'buscar') dibujar(); }, 250);
 
 // Atajos por URL para llegar a una pantalla puntual:
-// ?demo=freno | jugada | rafaga | rafaga-ver | fin | registro, con ?tipo=1..4 para la ráfaga.
+// ?demo=freno | jugada | rafaga | rafaga-ejemplo | rafaga-ver | fin | registro, con ?tipo=1..4 para la ráfaga.
 if (q.get('elegida')) elegida = +q.get('elegida');
 if (q.get('tipo')) tipoRafaga = +q.get('tipo');
 cargarPartida();
@@ -655,9 +698,9 @@ medir();
 if (demo === 'freno') { est = leerFEN('r1bq1rk1/ppp2ppp/2n2n2/2bpp1B1/2B1P3/2NP1N2/PPP2PPP/R2Q1RK1 w - - 0 7'); intentar({ de: 45, a: 28 }); }
 else if (demo === 'jugada') intentar({ de: 52, a: 36 });
 else if (demo && demo.startsWith('rafaga')) {
-  modo = 'rafaga'; nuevaRafaga();
+  modo = 'rafaga'; nuevaRafaga(); if (demo !== 'rafaga-ejemplo') listo();
   if (demo === 'rafaga-ver') { const [a] = raf.sol; if (a !== undefined) tocarEnRafaga(a); for (let i = 0; i < 64; i++) if (tocable(i) && !raf.sol.has(i)) { tocarEnRafaga(i); break; } listo(); }
-} else if (demo === 'fin') { modo = 'rafaga'; nuevaRafaga(); raf.fase = 'ver'; rafFin = { precision: 78, seg: 9.4, antes: { precision: 64, seg: 12.1 }, n: 2 }; dibujar(); }
+} else if (demo === 'fin') { modo = 'rafaga'; nuevaRafaga(); listo(); raf.fase = 'ver'; rafFin = { precision: 78, seg: 9.4, antes: { precision: 64, seg: 12.1 }, n: 2 }; dibujar(); }
 else if (demo === 'registro') {
   const f = k => new Date(Date.now() - k * 86400000).toISOString();
   registro = { rafagas: [], partidas: [{ fecha: f(2), res: 'PERDISTE', regaladas: 9 }, { fecha: f(1), res: 'PERDISTE', regaladas: 5 }, { fecha: f(0), res: 'GANASTE', regaladas: 2 }] };
