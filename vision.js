@@ -479,7 +479,11 @@ function filas(P, y, yFin, lista) {
   lista.forEach(([n, rotulo, color], k) => {
     const px = P.x + (k % cols) * w, py = y + Math.floor(k / cols) * paso + paso / 2;
     texto(String(n), px, py, num, color, MONO, 700);
-    texto(rotulo, px + num * 1.7, py + 1, Math.min(u * 0.64, paso * 0.5), C.tinta, SANS, 600);
+    const tam = Math.min(u * 0.64, paso * 0.5), dx = Math.max(num * 1.7, String(n).length * num * 0.62 + 8);
+    x.font = `600 ${Math.round(Math.max(13, tam))}px ${SANS}`;
+    const cabe = (w - dx - 8) / (x.measureText(rotulo).width || 1);
+    if (cabe < 1) { x.save(); x.translate(px + dx, py + 1); x.scale(Math.max(0.7, cabe), 1); texto(rotulo, 0, 0, tam, C.tinta, SANS, 600); x.restore(); }
+    else texto(rotulo, px + dx, py + 1, tam, C.tinta, SANS, 600);
   });
 }
 
